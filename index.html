@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VSync</title>
+  <link rel="stylesheet" href="style.css?v=18" />
+</head>
+<body>
+  <!-- ============ 顶部控制栏 ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <h1 data-i18n="brandTitle">同步监控室</h1>
+        <p data-i18n="brandSub">VTuber 联动 · 多视角墙钟对齐</p>
+      </div>
+    </div>
+
+    <div class="add-panel">
+      <input
+        id="urlInput"
+        type="text"
+        data-i18n-placeholder="urlPlaceholder"
+        placeholder="粘贴 YouTube 直播链接或视频 ID…"
+        autocomplete="off"
+      />
+      <button id="addBtn" class="btn btn-primary" data-i18n="addStream">添加一路</button>
+      <span id="slotCount" class="slot-count">0 / 6</span>
+    </div>
+
+    <div class="global-actions">
+      <button id="alignBtn" class="btn btn-accent" disabled data-i18n="autoAlign">自动墙钟对齐</button>
+      <button id="playPauseAllBtn" class="btn" disabled data-i18n="playAll">全部播放</button>
+      <button id="muteOthersBtn" class="btn" disabled data-i18n="unmuteOthers">恢复音量</button>
+      <button id="logSaveBtn" class="btn btn-ghost" data-i18n="logBtn">保存日志</button>
+      <div class="lang-selector">
+        <button id="langBtn" class="btn btn-ghost">中文</button>
+        <div id="langMenu" class="lang-menu" hidden>
+          <button class="lang-option" data-lang="cn">中文</button>
+          <button class="lang-option" data-lang="jp">日本語</button>
+          <button class="lang-option" data-lang="en">English</button>
+        </div>
+      </div>
+      <button id="apiKeyToggle" class="btn btn-ghost">API Key</button>
+    </div>
+  </header>
+
+  <!-- ============ API Key 设置栏 ============ -->
+  <div id="apiKeyBar" class="settings-bar" hidden>
+    <span class="settings-label" data-i18n="apiKeyLabel">YouTube Data API Key</span>
+    <input
+      id="apiKeyInput"
+      type="password"
+      class="apikey-input"
+      data-i18n-placeholder="apiKeyPlaceholder"
+      placeholder="AIzaSy…（填入后添加视角时自动获取开播时间）"
+      autocomplete="off"
+    />
+    <button id="apiKeySave" class="btn btn-ghost" data-i18n="save">保存</button>
+    <span class="settings-hint" data-i18n="apiKeyHint">在 Google Cloud Console → APIs &amp; Services → Credentials 创建</span>
+  </div>
+
+  <!-- ============ 收藏夹 ============ -->
+  <div class="favorites-bar">
+    <span class="settings-label" data-i18n="favorites">收藏夹</span>
+    <div id="favoritesList" class="favorites-list"></div>
+  </div>
+
+  <!-- ============ 主视角控制台 ============ -->
+  <div class="master-bar">
+    <div class="master-bar-row">
+      <span class="settings-label" data-i18n="master">主视角</span>
+      <span id="masterTitle" class="master-title" data-i18n="noneSelected">未选定</span>
+      <button id="masterFavBtn" class="btn btn-ghost" disabled data-i18n="favBtn">☆ 收藏</button>
+    </div>
+
+    <div class="master-bar-row">
+      <label class="master-label" data-i18n="startTime">开播时间</label>
+      <input id="masterStartTimeInput" type="datetime-local" class="starttime-input" step="1" disabled />
+      <button id="masterFetchTimeBtn" class="btn btn-ghost" disabled data-i18n="fetch">获取</button>
+    </div>
+
+    <div class="master-bar-row master-data">
+      <div class="data-cell">
+        <span class="data-label" data-i18n="elapsed">已播</span>
+        <span id="masterDataCurrent" class="data-current">–</span>
+      </div>
+      <div class="data-cell">
+        <span class="data-label" data-i18n="wallClock">现实时刻</span>
+        <span id="masterDataWall" class="data-wall">–</span>
+      </div>
+      <div class="data-cell">
+        <span class="data-label" data-i18n="relOffset">相对基准</span>
+        <span id="masterDataOffset" class="data-offset">–</span>
+      </div>
+    </div>
+
+    <span id="masterHint" class="settings-hint" data-i18n="masterHint">点画面右上角喇叭图标，设定一路为音频源后即可查看/编辑这一路的信息</span>
+  </div>
+
+
+  <!-- ============ 对齐状态提示条 ============ -->
+  <div id="statusBar" class="status-bar" hidden>
+    <span id="statusText"></span>
+  </div>
+
+  <!-- ============ 播放器网格 ============ -->
+  <main id="grid" class="grid" data-count="0">
+    <div id="emptyState" class="empty-state">
+      <div class="empty-icon" aria-hidden="true"></div>
+      <h2 data-i18n="emptyTitle">监控墙是空的</h2>
+      <p data-i18n-html="emptyDesc">粘贴一条 YouTube 直播链接开始。最多可同时监控 6 路视角，<br>
+         用「自动墙钟对齐」把所有画面拨到同一现实时刻。</p>
+    </div>
+  </main>
+
+  <!-- ============ 单个视角的模板 ============ -->
+  <template id="tileTemplate">
+    <section class="tile" data-muted="true" data-synced="false">
+      <div class="tile-video">
+        <div class="player-host"></div>
+        <div class="tile-badge"><span class="tile-view-label" data-i18n="view">视角</span> <span class="tile-index"></span></div>
+        <button class="audio-toggle" data-i18n-title="audioToggleTitle" title="设为音频源（其余静音）">
+          <span class="audio-icon muted" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="tile-controls">
+        <div class="tile-row tile-finetune-row">
+          <label data-i18n="delay">迟延</label>
+          <button class="btn btn-ghost btn-delay-dec" data-i18n-title="delayDec" title="迟延 −0.1s">−</button>
+          <input type="range" class="fine-slider tile-fine-slider" min="-20" max="20" step="0.1" value="0" />
+          <button class="btn btn-ghost btn-delay-inc" data-i18n-title="delayInc" title="迟延 +0.1s">+</button>
+          <span class="fine-value tile-fine-value">0.0s</span>
+          <div class="tile-actions">
+            <button class="btn btn-ghost btn-sync-toggle" data-i18n-title="syncToggleTitle" title="停止/恢复参与同步" data-i18n="resumeSync">恢复同步</button>
+            <button class="btn btn-ghost btn-remove" data-i18n-title="removeTitle" data-i18n="remove" title="移除这一路">移除</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <script>
+    window._ytQueue = [];
+    window.onYouTubeIframeAPIReady = function () {
+      window._ytReady = true;
+      window._ytQueue.forEach(function (fn) { fn(); });
+      window._ytQueue = [];
+    };
+  </script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="app.js?v=41"></script>
+</body>
+</html>
